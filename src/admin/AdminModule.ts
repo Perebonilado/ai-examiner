@@ -33,6 +33,7 @@ import { CampaignService } from './services/CampaignService';
 import { EmailLinkService } from './services/EmailLinkService';
 import { AdminUploadController } from './uploads/AdminUploadController';
 import { AdminUploadService } from './uploads/AdminUploadService';
+import { FeatureFlagAdminController } from 'src/features/FeatureFlagController';
 
 /** The admin dashboard, marketing campaigns and the public email links. */
 @Module({
@@ -57,6 +58,7 @@ import { AdminUploadService } from './uploads/AdminUploadService';
     AdminUploadService,
   ],
   controllers: [
+    FeatureFlagAdminController,
     ActivityController,
     AdminController,
     CampaignController,

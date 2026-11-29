@@ -35,6 +35,7 @@ import { DocumentChatService } from './services/document-chat/DocumentChatServic
 import { DocumentUploadService } from './services/DocumentUploadService';
 import { UserPermissionService } from './services/UserPermissionService';
 import { VisualizeController } from './controllers/VisualizeController';
+import { FeatureFlagController } from 'src/features/FeatureFlagController';
 import { VisualizeService } from './services/visualize/VisualizeService';
 import { VisualChapterService } from './services/visualize/VisualChapterService';
 
@@ -87,6 +88,7 @@ import { VisualChapterService } from './services/visualize/VisualChapterService'
     ReadingProgressController,
     EasyReadController,
     VisualizeController,
+    FeatureFlagController,
   ],
 })
 export class InfraWebModule {}
