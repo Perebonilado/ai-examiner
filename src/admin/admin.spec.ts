@@ -8,6 +8,7 @@ import {
 } from './events';
 import { looksLikeEmail, normalEmail } from './adminAccess';
 import { cleanPath } from './telemetry/TelemetryService';
+import { fileTypeOf, tooLargeFor } from './uploads/AdminUploadService';
 import { bucketIndexOf, mondayOf } from './analytics';
 import { cleanDocumentId, watHour } from './readingTime';
 import {
@@ -539,5 +540,50 @@ describe('event paths', () => {
     expect(cleanPath('https://evil.example/x')).toBeNull();
     expect(cleanPath(42)).toBeNull();
     expect(cleanPath(undefined)).toBeNull();
+  });
+});
+
+describe('fileTypeOf (admin uploads)', () => {
+  it('maps the types the text reader handles, whatever the case', () => {
+    expect(fileTypeOf('Renal Pharmacology.PDF')).toBe('application/pdf');
+    expect(fileTypeOf('notes.docx')).toBe(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    expect(fileTypeOf('week 3.final.pptx')).toBe(
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    );
+    expect(fileTypeOf('old.ppt')).toBe('application/vnd.ms-powerpoint');
+    expect(fileTypeOf('a.txt')).toBe('text/plain');
+  });
+  it('refuses what it cannot read', () => {
+    expect(fileTypeOf('essay.doc')).toBeNull();
+    expect(fileTypeOf('photo.jpg')).toBeNull();
+    expect(fileTypeOf('no-extension')).toBeNull();
+  });
+});
+
+describe('tooLargeFor (admin uploads follow the student plan)', () => {
+  const MB = 1024 * 1024;
+  it('lets a file at the limit through', () => {
+    expect(
+      tooLargeFor(30 * MB, { maxMb: 30, plan: 'standard' }, 'Ada'),
+    ).toBeNull();
+  });
+  it('names the student, the plan and the limit when it is over', () => {
+    expect(tooLargeFor(31.5 * MB, { maxMb: 30, plan: 'standard' }, 'Ada')).toBe(
+      "This file is 31.5 MB. Ada's Standard plan allows files up to 30 MB.",
+    );
+  });
+  it('trims stray spaces in stored names', () => {
+    expect(
+      tooLargeFor(31 * MB, { maxMb: 30, plan: 'standard' }, 'Chukwuemeka '),
+    ).toBe(
+      "This file is 31.0 MB. Chukwuemeka's Standard plan allows files up to 30 MB.",
+    );
+  });
+  it('reads well without a first name', () => {
+    expect(tooLargeFor(400 * MB, { maxMb: 300, plan: 'free' }, '')).toBe(
+      'This file is 400.0 MB. Their Free plan allows files up to 300 MB.',
+    );
   });
 });

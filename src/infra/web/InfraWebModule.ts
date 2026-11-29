@@ -32,6 +32,8 @@ import { DocumentPdfService } from './services/easy-read/DocumentPdfService';
 import { EasyReadSimplificationService } from './services/easy-read/EasyReadSimplificationService';
 import { InfraRepositoryModule } from '../db/InfraRepositoryModule';
 import { DocumentChatService } from './services/document-chat/DocumentChatService';
+import { DocumentUploadService } from './services/DocumentUploadService';
+import { UserPermissionService } from './services/UserPermissionService';
 
 @Module({
   imports: [
@@ -53,7 +55,11 @@ import { DocumentChatService } from './services/document-chat/DocumentChatServic
     DocumentPdfService,
     EasyReadSimplificationService,
     DocumentChatService,
+    DocumentUploadService,
+    UserPermissionService,
   ],
+  // Admins upload documents for students with the same pipeline and the student's plan limits.
+  exports: [DocumentUploadService, UserPermissionService],
   controllers: [
     QuestionsController,
     AuthController,
