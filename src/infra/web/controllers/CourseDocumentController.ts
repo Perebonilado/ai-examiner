@@ -1,3 +1,4 @@
+import { isAdminUserId } from 'src/admin/adminAccess';
 import { ActivityService } from 'src/admin/services/ActivityService';
 import { EasyReadAllowanceService } from '../services/EasyReadAllowanceService';
 import { DocumentPdfService } from '../services/easy-read/DocumentPdfService';
@@ -586,6 +587,9 @@ export class CourseDocumentController {
           isUserOnFreePlan = false;
         }
       }
+
+      // Admin accounts always get the paid plan's examiner.
+      if (await isAdminUserId(userToken.sub)) isUserOnFreePlan = false;
 
       const assistantId = isUserOnFreePlan
         ? EnvironmentVariables.config.assistantIdFreePlan

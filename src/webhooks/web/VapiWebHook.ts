@@ -1,3 +1,4 @@
+import { isAdmin } from 'src/admin/adminAccess';
 import {
   Body,
   Controller,
@@ -41,15 +42,19 @@ export class VapiWebhook {
         const user = await this.userQueryService.findOne(customerEmail);
         const existingCallCredits =
           await this.callCreditsQueryService.findByUserId(user.id);
+        // Admin accounts are not on a balance, so their calls take nothing off it.
+        const chargeTheCall = !(await isAdmin(user.email));
         await Promise.all([
-          this.updateCallCreditHandler.handle({
-            action: 'subtract_remaining_time',
-            timeToUpdate: body.message.durationMs,
-            userId: user.id,
-            freeCallCredits: existingCallCredits.freeRemainingTimeMs,
-            freeCallCreditsModifiedOn:
-              existingCallCredits.lastFreeTimeModifiedOn,
-          }),
+          chargeTheCall
+            ? this.updateCallCreditHandler.handle({
+                action: 'subtract_remaining_time',
+                timeToUpdate: body.message.durationMs,
+                userId: user.id,
+                freeCallCredits: existingCallCredits.freeRemainingTimeMs,
+                freeCallCreditsModifiedOn:
+                  existingCallCredits.lastFreeTimeModifiedOn,
+              })
+            : Promise.resolve(),
           this.createOralQuestionAnalysisHandler.handle({ data: body }),
         ]);
       }

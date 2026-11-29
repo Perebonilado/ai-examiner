@@ -1,3 +1,5 @@
+import { isAdminUserId } from 'src/admin/adminAccess';
+import { adminMaxCallMs } from 'src/constants';
 import {
   Body,
   Controller,
@@ -213,8 +215,9 @@ export class QuestionsController {
         messageContent: generateOralExaminationPrompt(questionsToAsk),
         metadata: { customerEmail: user.email, questionId: questions.id },
         userName: user.firstName,
-        maxDurationMs:
-          callCredits.freeRemainingTimeMs + callCredits.remainingTimeMs,
+        maxDurationMs: (await isAdminUserId(userToken.sub))
+          ? adminMaxCallMs
+          : callCredits.freeRemainingTimeMs + callCredits.remainingTimeMs,
         language: body?.language || 'english',
       });
     } catch (error) {
@@ -476,6 +479,9 @@ export class QuestionsController {
           isUserOnFreePlan = false;
         }
       }
+
+      // Admin accounts always get the paid plan's examiner.
+      if (await isAdminUserId(userToken.sub)) isUserOnFreePlan = false;
 
       const assistantId = isUserOnFreePlan
         ? EnvironmentVariables.config.assistantIdFreePlan
@@ -1317,6 +1323,9 @@ export class QuestionsController {
           isUserOnFreePlan = false;
         }
       }
+
+      // Admin accounts always get the paid plan's examiner.
+      if (await isAdminUserId(userToken.sub)) isUserOnFreePlan = false;
 
       const assistantId = isUserOnFreePlan
         ? EnvironmentVariables.config.assistantIdFreePlan

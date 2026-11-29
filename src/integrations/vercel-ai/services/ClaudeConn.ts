@@ -25,6 +25,8 @@ export interface StreamTextArgs {
   messages: Anthropic.Beta.BetaMessageParam[];
   effort?: 'low' | 'medium' | 'high';
   maxTokens?: number;
+  /** Defaults to the model the rest of the app uses. */
+  model?: string;
   /** Aborting stops generation (and billing) straight away. */
   signal?: AbortSignal;
   onText: (text: string) => void;
@@ -98,7 +100,7 @@ export class ClaudeConn implements AI {
     let text = '';
     const stream = this.client.beta.messages.stream(
       {
-        model: DEFAULT_MODEL,
+        model: args.model || DEFAULT_MODEL,
         max_tokens: args.maxTokens ?? MAX_TOKENS,
         betas: [FALLBACK_BETA],
         fallbacks: 'default',

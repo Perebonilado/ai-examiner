@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import * as moment from 'moment';
+import { isAdminUserId } from 'src/admin/adminAccess';
 import {
+  adminMaxFileSizeMb,
   inactiveSubscriptionStatuses,
   maxNumberOfQuestionGenerationForFreePlanTier,
 } from 'src/constants';
@@ -36,6 +38,8 @@ export class UserPermissionService {
 
   /** The plan's permission row: `planType` and the `permissions` JSON the app reads. */
   async forUser(userId: string): Promise<PermissionModel> {
+    if (await isAdminUserId(userId)) return await this.adminPlan();
+
     const recurringSubscriptionDetails =
       await this.subscriptionQueryService.findByUserId(userId);
 
@@ -112,6 +116,44 @@ export class UserPermissionService {
       // return free plan permissions
       return await this.freePlan(userId);
     }
+  }
+
+  /**
+   * Admin accounts: everything switched on and nothing counted, whatever plan they have paid for.
+   * Built on the highest plan's row so any setting added later comes along too.
+   */
+  private async adminPlan(): Promise<PermissionModel> {
+    let permission: PermissionModel | null = null;
+    for (const planType of ['premium', 'standard', 'free'] as const) {
+      permission = await this.permissionQueryService
+        .findPermissionByPlanType(planType)
+        .catch(() => null);
+      if (permission) break;
+    }
+    if (!permission) permission = PermissionModel.build({ planType: 'premium' } as any);
+
+    let base: Record<string, unknown> = {};
+    const stored = permission.permissions as unknown;
+    if (stored && typeof stored === 'object') base = { ...(stored as object) };
+    else if (typeof stored === 'string') {
+      try {
+        base = { ...JSON.parse(stored) };
+      } catch {
+        base = {};
+      }
+    }
+    const maxQA = Number(base.maxQA);
+    permission.permissions = {
+      ...base,
+      maxQA: Number.isFinite(maxQA) && maxQA > 30 ? maxQA : 30,
+      maxGenerationReached: false,
+      canUseAdvancedPreferences: true,
+      canGenerateMultipleChoice: true,
+      canGenerateFlashcards: true,
+      canDiscuss: true,
+      maxFileSizeAllowed: adminMaxFileSizeMb,
+    } as any;
+    return permission;
   }
 
   private async freePlan(userId: string) {
