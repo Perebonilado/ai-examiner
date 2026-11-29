@@ -14,6 +14,7 @@ import {
 import { Request } from 'express';
 import { AuthGuard } from 'src/infra/auth/guards/AuthGuard';
 import { VerifiedTokenModel } from 'src/infra/auth/models/VerifiedTokenModel';
+import { RequireFeature } from 'src/features/FeatureGuard';
 import { VisualChapterService } from '../services/visualize/VisualChapterService';
 import { VisualizeService } from '../services/visualize/VisualizeService';
 
@@ -31,8 +32,10 @@ const pageNumber = (value: string) => {
 /**
  * Visualize (in Easy Read): a page of the student's document as a narrated, animated illustration.
  * Making one takes a minute or so, so the app starts it and polls the document's list for progress.
+ * Behind the 'visualize' feature flag: every route answers "not found" for someone it is off for.
  */
 @Controller('visualize')
+@UseGuards(AuthGuard, RequireFeature('visualize'))
 export class VisualizeController {
   constructor(
     @Inject(VisualizeService) private visualizeService: VisualizeService,

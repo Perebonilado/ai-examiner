@@ -7,6 +7,7 @@ import {
 } from 'src/admin/models/ActivityModels';
 import { AdminMemberModel } from 'src/admin/models/AdminMemberModel';
 import { AdminUploadModel } from 'src/admin/models/AdminUploadModel';
+import { FeatureFlagModel } from 'src/features/FeatureFlagModel';
 import { INSIGHTS_MODELS } from 'src/admin/insights/models';
 import {
   EmailPreferenceModel,
@@ -102,6 +103,7 @@ export const databaseProviders = [
         EasyReadReadingHourModel,
         AdminMemberModel,
         AdminUploadModel,
+        FeatureFlagModel,
         ...INSIGHTS_MODELS,
         MarketingCampaignModel,
         MarketingRecipientModel,
