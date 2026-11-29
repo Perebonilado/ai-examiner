@@ -47,6 +47,30 @@ export const resetPasswordEmail = ({
     fallbackUrl: resetUrl,
   });
 
+/** An admin added a document to the student's account and chose to tell them. */
+export const documentAddedEmail = ({
+  firstName,
+  title,
+  documentUrl,
+}: {
+  firstName?: string | null;
+  title: string;
+  documentUrl: string;
+}): RenderedEmail =>
+  renderEmail({
+    subject: `${title} is ready on AI Examiner`,
+    preheader:
+      'We added it to your documents. Open it to read, chat or test yourself.',
+    heading: ['Your document is ', { mark: 'ready' }],
+    paragraphs: [
+      greeting(firstName),
+      `We've added ${title} to your AI Examiner account. You can read it, ask questions about it and test yourself on it.`,
+    ],
+    button: { label: 'Open my document', url: documentUrl },
+    note: 'You can find it any time under Documents.',
+    fallbackUrl: documentUrl,
+  });
+
 /** Sent as soon as an oral viva call ends, before it has been marked. */
 export const vivaMarkingEmail = ({
   firstName,

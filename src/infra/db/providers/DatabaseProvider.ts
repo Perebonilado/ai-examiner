@@ -6,6 +6,7 @@ import {
   UserPresenceModel,
 } from 'src/admin/models/ActivityModels';
 import { AdminMemberModel } from 'src/admin/models/AdminMemberModel';
+import { AdminUploadModel } from 'src/admin/models/AdminUploadModel';
 import { INSIGHTS_MODELS } from 'src/admin/insights/models';
 import {
   EmailPreferenceModel,
@@ -94,6 +95,7 @@ export const databaseProviders = [
         EasyReadReadingModel,
         EasyReadReadingHourModel,
         AdminMemberModel,
+        AdminUploadModel,
         ...INSIGHTS_MODELS,
         MarketingCampaignModel,
         MarketingRecipientModel,

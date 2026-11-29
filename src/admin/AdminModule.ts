@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { IntegrationsModule } from 'src/integrations/IntegrationsModule';
+import { InfraWebModule } from 'src/infra/web/InfraWebModule';
 import { ActivityController } from './controllers/ActivityController';
 import { AdminController } from './controllers/AdminController';
 import { CampaignController } from './controllers/CampaignController';
@@ -30,10 +31,13 @@ import { TelemetryService } from './telemetry/TelemetryService';
 import { CampaignSender } from './services/CampaignSender';
 import { CampaignService } from './services/CampaignService';
 import { EmailLinkService } from './services/EmailLinkService';
+import { AdminUploadController } from './uploads/AdminUploadController';
+import { AdminUploadService } from './uploads/AdminUploadService';
 
 /** The admin dashboard, marketing campaigns and the public email links. */
 @Module({
-  imports: [IntegrationsModule],
+  // InfraWebModule: the document upload pipeline, for admins uploading for a student.
+  imports: [IntegrationsModule, InfraWebModule],
   providers: [
     AdminStatsService,
     AdminAnalyticsService,
@@ -50,6 +54,7 @@ import { EmailLinkService } from './services/EmailLinkService';
     CampaignService,
     CampaignSender,
     EmailLinkService,
+    AdminUploadService,
   ],
   controllers: [
     ActivityController,
@@ -64,6 +69,7 @@ import { EmailLinkService } from './services/EmailLinkService';
     IdeasController,
     TelemetryController,
     TelemetryAdminController,
+    AdminUploadController,
   ],
 })
 export class AdminModule {}
