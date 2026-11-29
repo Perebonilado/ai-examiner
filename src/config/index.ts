@@ -45,6 +45,8 @@ export interface Config {
   asposeClientSecret: string;
   geminiApiKey: string;
   anthropicApiKey: string;
+  /** Narration for Visualize. */
+  elevenLabsApiKey: string;
   adminEmail: string;
   /** Comma-separated emails that can open the admin dashboard. */
   adminEmails: string[];
@@ -107,6 +109,7 @@ export default (): Config => ({
   asposeClientSecret: process.env.ASPOSE_CLIENT_SECRET,
   geminiApiKey: process.env.GEMINI_API_KEY,
   anthropicApiKey: process.env.ANTHROPIC_API_KEY,
+  elevenLabsApiKey: process.env.ELEVENLABS_API_KEY,
   adminEmail: process.env.ADMIN_EMAIL,
   adminEmails: (process.env.ADMIN_EMAILS || '')
     .split(',')

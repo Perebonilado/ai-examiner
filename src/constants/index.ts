@@ -14,6 +14,16 @@ export const freePlanEasyReadSecondsPerMonth = 600;
 /** The most one Easy Read usage report can add (the app reports about every 15 seconds). */
 export const maxEasyReadSecondsPerReport = 60;
 
+/** Visualize: pages that can be turned into an animated illustration per calendar month (UTC). */
+// Admin accounts have no usage limits. Two things still need a number to work with:
+/** The file size shown to the app for an admin, in MB (the upload box needs a figure). */
+export const adminMaxFileSizeMb = 2048;
+/** The longest a single oral exam call can run for an admin (the voice service needs a maximum). */
+export const adminMaxCallMs = 60 * 60 * 1000;
+
+export const freePlanVisualsPerMonth = 3;
+export const paidPlanVisualsPerMonth = 60;
+
 export const USRegionFreeTimeMs = 7_200_000;
 export const AfricanFreeTimeMs = 180000;
 

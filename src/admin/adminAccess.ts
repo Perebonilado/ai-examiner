@@ -34,6 +34,35 @@ export const memberEmails = (): Promise<Set<string>> => {
 /** Forget the cached list (after an owner adds or removes someone). */
 export const clearAdminCache = () => {
   cache = null;
+  idCache.clear();
+};
+
+// Admin-by-user-id answers, kept for the same half minute as the member list.
+const idCache = new Map<string, { at: number; admin: Promise<boolean> }>();
+
+/**
+ * Is this account an admin? Admin accounts are exempt from every usage limit in the app (Easy Read
+ * time, tests per month, question counts, file size, Visualize pages, oral exam minutes), so the
+ * places that enforce a limit ask this first. The email is read from the database by user id: it
+ * is never taken from anything the browser sends.
+ */
+export const isAdminUserId = (userId?: string | null): Promise<boolean> => {
+  if (!userId) return Promise.resolve(false);
+  const cached = idCache.get(userId);
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.admin;
+  const admin = select<{ email: string }>(
+    'SELECT email FROM user WHERE id = :userId LIMIT 1',
+    { userId },
+  )
+    .then((rows) => isAdmin(rows[0]?.email))
+    // If the lookup fails, the account is treated as a normal one for now.
+    .catch(() => {
+      idCache.delete(userId);
+      return false;
+    });
+  if (idCache.size > 5000) idCache.clear();
+  idCache.set(userId, { at: Date.now(), admin });
+  return admin;
 };
 
 export const isAdmin = async (email?: string | null) => {

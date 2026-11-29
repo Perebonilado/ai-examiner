@@ -43,6 +43,9 @@ import { DocumentSummaryModel } from '../models/DocumentSummaryModel';
 import { RelatedVideoModel } from '../models/RelatedVideoModel';
 import { StoredFileModel } from '../models/StoredFileModel';
 import { DocumentReadingProgressModel } from '../models/DocumentReadingProgress';
+import { VisualSceneModel } from '../models/VisualSceneModel';
+import { VisualChapterModel } from '../models/VisualChapterModel';
+import { VisualChapterSceneModel } from '../models/VisualChapterSceneModel';
 
 export let sequelize: Sequelize;
 
@@ -81,6 +84,9 @@ export const databaseProviders = [
         CallCreditsModel,
         EasyReadUsageModel,
         SimplifiedPageModel,
+        VisualSceneModel,
+        VisualChapterModel,
+        VisualChapterSceneModel,
         FlaggedQuestionModel,
         FlaggedDocumentMessageModel,
         PreferredLanguageModel,

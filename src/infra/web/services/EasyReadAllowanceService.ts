@@ -1,3 +1,4 @@
+import { isAdminUserId } from 'src/admin/adminAccess';
 import {
   HttpException,
   HttpStatus,
@@ -70,6 +71,8 @@ export class EasyReadAllowanceService {
   private readonly paidPlanInFlight = new Map<string, Promise<boolean>>();
 
   public async hasActivePaidPlan(userId: string): Promise<boolean> {
+    // Admin accounts are never limited, whatever plan they are on.
+    if (await isAdminUserId(userId)) return true;
     const cached = this.paidPlanCache.get(userId);
     if (cached && cached.until > Date.now()) return cached.paid;
     const inFlight = this.paidPlanInFlight.get(userId);

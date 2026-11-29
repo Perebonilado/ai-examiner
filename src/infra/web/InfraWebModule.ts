@@ -34,6 +34,9 @@ import { InfraRepositoryModule } from '../db/InfraRepositoryModule';
 import { DocumentChatService } from './services/document-chat/DocumentChatService';
 import { DocumentUploadService } from './services/DocumentUploadService';
 import { UserPermissionService } from './services/UserPermissionService';
+import { VisualizeController } from './controllers/VisualizeController';
+import { VisualizeService } from './services/visualize/VisualizeService';
+import { VisualChapterService } from './services/visualize/VisualChapterService';
 
 @Module({
   imports: [
@@ -57,6 +60,8 @@ import { UserPermissionService } from './services/UserPermissionService';
     DocumentChatService,
     DocumentUploadService,
     UserPermissionService,
+    VisualizeService,
+    VisualChapterService,
   ],
   // Admins upload documents for students with the same pipeline and the student's plan limits.
   exports: [DocumentUploadService, UserPermissionService],
@@ -81,6 +86,7 @@ import { UserPermissionService } from './services/UserPermissionService';
     PreferredLanguageController,
     ReadingProgressController,
     EasyReadController,
+    VisualizeController,
   ],
 })
 export class InfraWebModule {}

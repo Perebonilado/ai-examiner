@@ -1,3 +1,5 @@
+import { isAdminUserId } from 'src/admin/adminAccess';
+import { adminMaxCallMs } from 'src/constants';
 import {
   Body,
   Controller,
@@ -72,6 +74,15 @@ export class CallCreditsController {
   public async getCallCredits(@Req() request: Request) {
     try {
       const userToken = request['user'] as VerifiedTokenModel;
+      // Admin accounts are not on a balance: every call can run to the full length.
+      if (await isAdminUserId(userToken.sub)) {
+        return {
+          remainingCreditsMs: adminMaxCallMs,
+          free: 0,
+          paid: adminMaxCallMs,
+          unlimited: true,
+        };
+      }
       const callCredits = await this.callCreditsQueryService.findByUserId(
         userToken.sub,
       );
