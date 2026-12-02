@@ -71,9 +71,11 @@ export class ClaudeConn implements AI {
 
       return { object: args.schema.parse(JSON.parse(text)) };
     } catch (error) {
+      // The cause lets a caller tell "Claude is busy" from other failures.
       throw new HttpException(
         'Claude: Failed to generate object',
         HttpStatus.BAD_REQUEST,
+        { cause: error },
       );
     }
   }
@@ -168,6 +170,9 @@ export class ClaudeConn implements AI {
       fallbacks: 'default',
       system: system || undefined,
       messages,
+      ...(options?.thinking === 'off'
+        ? { thinking: { type: 'disabled' as const } }
+        : {}),
       ...(format ? { output_config: { format } } : {}),
     });
 

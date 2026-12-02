@@ -20,6 +20,9 @@ export type GenerateTextModel = Omit<
 
 export interface ModelOptions {
   model?: string;
+  /** 'off' answers straight away without thinking first: much faster for short, simple writing.
+   *  Only some models accept it (Haiku does). Left out, the model decides. */
+  thinking?: 'off';
 }
 
 export interface AI {
