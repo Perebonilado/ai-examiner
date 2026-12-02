@@ -15,6 +15,11 @@ export const FEATURES = {
     description:
       'Watch a page of a document as a short narrated video, from the Watch button in Easy Read.',
   },
+  deepDive: {
+    name: 'Deep Dive',
+    description:
+      'Open any idea on an Easy Read page into a short page of its own, and keep diving into the simpler ideas underneath it.',
+  },
 } as const;
 
 export type FeatureKey = keyof typeof FEATURES;

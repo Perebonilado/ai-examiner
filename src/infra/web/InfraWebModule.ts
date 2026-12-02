@@ -35,8 +35,10 @@ import { DocumentChatService } from './services/document-chat/DocumentChatServic
 import { DocumentUploadService } from './services/DocumentUploadService';
 import { UserPermissionService } from './services/UserPermissionService';
 import { VisualizeController } from './controllers/VisualizeController';
+import { DeepDiveController } from './controllers/DeepDiveController';
 import { FeatureFlagController } from 'src/features/FeatureFlagController';
 import { VisualizeService } from './services/visualize/VisualizeService';
+import { DeepDiveService } from './services/deep-dive/DeepDiveService';
 import { VisualChapterService } from './services/visualize/VisualChapterService';
 
 @Module({
@@ -62,6 +64,7 @@ import { VisualChapterService } from './services/visualize/VisualChapterService'
     DocumentUploadService,
     UserPermissionService,
     VisualizeService,
+    DeepDiveService,
     VisualChapterService,
   ],
   // Admins upload documents for students with the same pipeline and the student's plan limits.
@@ -88,6 +91,7 @@ import { VisualChapterService } from './services/visualize/VisualChapterService'
     ReadingProgressController,
     EasyReadController,
     VisualizeController,
+    DeepDiveController,
     FeatureFlagController,
   ],
 })

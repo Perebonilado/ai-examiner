@@ -28,6 +28,7 @@ export const EVENT_NAMES = new Set([
   'chat_failed',
   'chat_retry',
   'easy_read_opened',
+  'deep_dive_opened',
   'limit_hit',
   'upgrade_shown',
   'checkout_started',
