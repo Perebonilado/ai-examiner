@@ -10,6 +10,7 @@ import {
   UploadInput,
 } from 'src/infra/web/services/DocumentUploadService';
 import { UserPermissionService } from 'src/infra/web/services/UserPermissionService';
+import { failureReason } from 'src/integrations/vercel-ai/services/ClaudeConn';
 import { MailerService } from 'src/integrations/mailer/services/MailerService';
 import { documentAddedEmail } from 'src/integrations/mailer/templates/emails';
 import { AdminUploadModel } from '../models/AdminUploadModel';
@@ -60,6 +61,18 @@ export const tooLargeFor = (
   return `This file is ${(bytes / MB).toFixed(1)} MB. ${
     name ? `${name}'s` : 'Their'
   } ${planLabel(limit.plan)} plan allows files up to ${limit.maxMb} MB.`;
+};
+
+/**
+ * What the admin sees on a failed upload: the pipeline's message plus, when there is one, the
+ * reason underneath it (Claude's own error), which the student-facing message leaves out.
+ */
+export const uploadFailureMessage = (error: any) => {
+  const message = String(error?.message || 'Something went wrong.');
+  const reason = failureReason(error);
+  return reason && !message.includes(reason)
+    ? `${message} (${reason})`
+    : message;
 };
 
 /**
@@ -185,14 +198,12 @@ export class AdminUploadService {
         { where: { id } },
       );
     } catch (error) {
-      console.log('Admin upload failed', id, error?.message);
+      const message = uploadFailureMessage(error);
+      console.log('Admin upload failed', id, message);
       await AdminUploadModel.update(
         {
           status: 'failed',
-          error: String(error?.message || 'Something went wrong.').slice(
-            0,
-            500,
-          ),
+          error: message.slice(0, 500),
           finishedOn: new Date(),
         },
         { where: { id } },

@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import Anthropic, { APIUserAbortError } from '@anthropic-ai/sdk';
 import {
   AI,
@@ -17,6 +17,31 @@ const DEFAULT_MODEL = 'claude-sonnet-5-5';
 const MAX_TOKENS = 16000;
 // Re-runs the request on a fallback model if Claude declines it.
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+
+/**
+ * Why a Claude call failed, in Claude's own words ("400 prompt is too long: ...", "429 rate
+ * limited", "Claude response was truncated ..."), looking through the errors it was wrapped in.
+ * Undefined when there's nothing more specific than the wrapper's own message.
+ */
+export function failureReason(error: unknown): string | undefined {
+  let current: any = error;
+  let reason: string | undefined;
+  for (let depth = 0; current && depth < 8; depth++) {
+    const apiMessage = current?.error?.error?.message;
+    if (typeof apiMessage === 'string' && apiMessage) {
+      return [current.status, apiMessage].filter(Boolean).join(' ');
+    }
+    if (
+      current instanceof Error &&
+      !(current instanceof HttpException) &&
+      current.message
+    ) {
+      reason = current.message;
+    }
+    current = current.cause;
+  }
+  return reason;
+}
 
 export interface StreamTextArgs {
   system?: string;
@@ -53,6 +78,7 @@ export class ClaudeConn implements AI {
   }
 
   private readonly client: Anthropic;
+  private readonly logger = new Logger('Claude');
 
   public async generateObject<SchemaType extends ZodTypeAny>(
     args: GenerateObjectModel<SchemaType>,
@@ -71,7 +97,11 @@ export class ClaudeConn implements AI {
 
       return { object: args.schema.parse(JSON.parse(text)) };
     } catch (error) {
-      // The cause lets a caller tell "Claude is busy" from other failures.
+      this.logger.warn(
+        `generateObject failed: ${failureReason(error) ?? 'unknown error'}`,
+      );
+      // The cause lets a caller tell "Claude is busy" from other failures. The message stays
+      // general because students can see it.
       throw new HttpException(
         'Claude: Failed to generate object',
         HttpStatus.BAD_REQUEST,
@@ -87,9 +117,13 @@ export class ClaudeConn implements AI {
     try {
       return await this.createMessage(args, options);
     } catch (error) {
+      this.logger.warn(
+        `generateText failed: ${failureReason(error) ?? 'unknown error'}`,
+      );
       throw new HttpException(
         'Claude: Failed to generate text',
         HttpStatus.BAD_REQUEST,
+        { cause: error },
       );
     }
   }
