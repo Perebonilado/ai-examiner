@@ -9,6 +9,7 @@ import {
   generateTopicCategorizationPrompt,
 } from 'src/constants/QuestionGenerationPromptV2';
 import { generateDocumentSummaryPromptV2 } from 'src/constants/V2Prompts';
+import { CourseDocumentModel } from 'src/infra/db/models/CourseDocumentModel';
 import { GoogleDriveService } from 'src/integrations/google/services/GoogleDriveService';
 import { ILovePdfService } from 'src/integrations/i-love-pdf/services/ILovePdfService';
 import { PineconeChunkService } from 'src/integrations/pinecone/services/PineconeChunksService';
@@ -17,10 +18,22 @@ import { AI } from 'src/integrations/vercel-ai/services/AI';
 import { CLAUDE_CONN } from 'src/integrations/vercel-ai/services/ClaudeConn';
 import { StoredFileQueryService } from 'src/query/services/StoredFileQueryService';
 import { TopicsSchema } from 'src/schemas/TopicsSchema';
-import { batchItems } from 'src/utils';
 import { TopicV2Model } from '../models/TopicV2Model';
 import { DocumentPdfService } from './easy-read/DocumentPdfService';
 import { EasyReadSimplificationService } from './easy-read/EasyReadSimplificationService';
+import {
+  PAGES_AT_ONCE,
+  SECTIONS_AT_ONCE,
+  Topic,
+  dedupeTopics,
+  mapWithLimit,
+  mergeSectionTopicsPrompt,
+  sectionSummariesText,
+  splitIntoSections,
+} from './upload/longDocument';
+
+/** Pinecone indexing requests sent at the same time for a long document. */
+const INDEX_REQUESTS_AT_ONCE = 4;
 
 /** The parts of an uploaded file the pipeline reads (a Multer file has them all). */
 export interface UploadInput {
@@ -151,7 +164,7 @@ export class DocumentUploadService {
     };
 
     const createDocSummary = async () => {
-      const summaryInfo = await this.summarizeDocumentV2(chunks.join('\n'));
+      const summaryInfo = await this.summarizeDocumentV2(chunks);
       await this.createDocumentSummaryHandler.handle({
         documentId: createdDocument.data.id,
         summary: summaryInfo,
@@ -171,107 +184,176 @@ export class DocumentUploadService {
     });
     const summaryCreationPromise = createDocSummary();
     const uploadGoogleDrivePromise = uploadFileToGoogleAndSaveStoredFile();
+    // Both run while the topics are made, and are awaited only at the end. Mark them handled now:
+    // if one fails before then, or the topics fail first and they're never awaited, an unhandled
+    // rejection would crash the whole server. Awaiting them below still throws their error.
+    summaryCreationPromise.catch(() => undefined);
+    uploadGoogleDrivePromise.catch(() => undefined);
 
-    const topics = await this.generateDocumentTopicV3(
-      chunks,
-      createdDocument.data.id,
-      userId,
-    );
+    try {
+      const topics = await this.generateDocumentTopicV3(
+        chunks,
+        createdDocument.data.id,
+        userId,
+      );
 
-    if (chunks.length < this.extractTextService.MAX_CHUNKS) {
-      await Promise.all([
-        this.pineconeChunkService.upsertChunks(
+      if (chunks.length < this.extractTextService.MAX_CHUNKS) {
+        await this.pineconeChunkService.upsertChunks(
           chunks.filter((c) => c.trim().length),
           createdDocument.data.id,
-        ),
-        this.createDocumentTopicHandler.handle({ payload: topics }),
-      ]);
-    } else {
-      const splitChunks: string[][] = [];
-      const maxChunks = this.extractTextService.MAX_CHUNKS;
+        );
+      } else {
+        const splitChunks: string[][] = [];
+        const maxChunks = this.extractTextService.MAX_CHUNKS;
 
-      for (let i = 0; i < chunks.length; i += maxChunks) {
-        splitChunks.push(
-          chunks.slice(i, i + maxChunks).filter((chunk) => {
-            // remove empty chunks
-            if (!chunk.trim().length) {
-              return false;
-            }
+        for (let i = 0; i < chunks.length; i += maxChunks) {
+          // without empty chunks
+          splitChunks.push(
+            chunks
+              .slice(i, i + maxChunks)
+              .filter((chunk) => chunk.trim().length),
+          );
+        }
 
-            return true;
-          }),
+        const startIndexes: number[] = [];
+        splitChunks.reduce((start, group) => {
+          startIndexes.push(start);
+          return start + group.length;
+        }, 0);
+
+        await mapWithLimit(
+          splitChunks,
+          INDEX_REQUESTS_AT_ONCE,
+          (group, index) =>
+            this.pineconeChunkService.upsertChunks(
+              group,
+              createdDocument.data.id,
+              startIndexes[index],
+            ),
         );
       }
 
-      let startIndex = 0;
+      const storedAsPdf = fileFormatToSaveFile === pdfMimeType;
+      const [summaryInfo] = await Promise.all([
+        summaryCreationPromise,
+        uploadGoogleDrivePromise,
+        storedAsPdf
+          ? this.savePagesForEasyRead(createdDocument.data.id, chunks)
+          : Promise.resolve(),
+      ]);
 
-      const upsertPromises = splitChunks.map((chunk) => {
-        const currentStartIndex = startIndex; // Store the current start index
-        startIndex += chunk.length; // Update start index for the next iteration
-
-        return this.pineconeChunkService.upsertChunks(
-          chunk,
-          createdDocument.data.id,
-          currentStartIndex,
-        );
+      // The topics are saved once, here, after everything else has worked: a failed upload leaves
+      // no topic rows behind.
+      const savedTopics = await this.createDocumentTopicHandler.handle({
+        payload: topics.map((t) => {
+          return {
+            documentId: createdDocument.data.id,
+            title: t.title,
+            endPage: t.endPage,
+            startPage: t.startPage,
+            shortDescription: t.shortDescription,
+            userId,
+          };
+        }),
       });
 
-      await Promise.all([
-        upsertPromises,
-        this.createDocumentTopicHandler.handle({ payload: topics }),
-      ]);
+      if (!storedAsPdf) {
+        setImmediate(() =>
+          this.preparePdfForEasyRead(
+            createdDocument.data.id,
+            file.originalname,
+          ),
+        );
+      }
+
+      return {
+        documentId: createdDocument.data.id as string,
+        fileId: 'not yet set',
+        topics: Array.from(new Set(savedTopics.data.data.map((t) => t.title))),
+        topicsWithPages: savedTopics.data.data,
+        summary: summaryInfo,
+      };
+    } catch (error) {
+      await this.discardUnfinished(createdDocument.data.id, userId);
+      throw error;
     }
-
-    const storedAsPdf = fileFormatToSaveFile === pdfMimeType;
-    const [summaryInfo] = await Promise.all([
-      summaryCreationPromise,
-      uploadGoogleDrivePromise,
-      storedAsPdf
-        ? this.savePagesForEasyRead(createdDocument.data.id, chunks)
-        : Promise.resolve(),
-    ]);
-
-    const savedTopics = await this.createDocumentTopicHandler.handle({
-      payload: topics.map((t) => {
-        return {
-          documentId: createdDocument.data.id,
-          title: t.title,
-          endPage: t.endPage,
-          startPage: t.startPage,
-          shortDescription: t.shortDescription,
-          userId,
-        };
-      }),
-    });
-
-    if (!storedAsPdf) {
-      setImmediate(() =>
-        this.preparePdfForEasyRead(createdDocument.data.id, file.originalname),
-      );
-    }
-
-    return {
-      documentId: createdDocument.data.id as string,
-      fileId: 'not yet set',
-      topics: Array.from(new Set(savedTopics.data.data.map((t) => t.title))),
-      topicsWithPages: savedTopics.data.data,
-      summary: summaryInfo,
-    };
   }
 
-  private async summarizeDocumentV2(sourceText: string) {
+  /**
+   * A document whose upload failed comes back out of the account (the same soft delete as the
+   * student deleting it), so they aren't left with an empty one. Never throws.
+   */
+  private async discardUnfinished(documentId: string, userId: string) {
     try {
-      const summary = await this.claudeConn.generateText({
+      await CourseDocumentModel.update(
+        { isDeleted: true },
+        { where: { id: documentId, userId } },
+      );
+    } catch (error) {
+      console.log(
+        'Upload: could not remove the unfinished document',
+        documentId,
+        error?.message,
+      );
+    }
+  }
+
+  /** Summarises the whole document; a long one section by section, then from those summaries. */
+  private async summarizeDocumentV2(pages: string[]) {
+    const summarize = (sourceText: string) =>
+      this.claudeConn.generateText({
         prompt: generateDocumentSummaryPromptV2(sourceText),
       });
+    try {
+      const sections = splitIntoSections(pages);
+      if (sections.length === 1) return await summarize(sections[0].text);
 
-      return summary;
+      const summaries = await mapWithLimit(sections, SECTIONS_AT_ONCE, (s) =>
+        summarize(s.text),
+      );
+      return await summarize(sectionSummariesText(sections, summaries));
     } catch (error) {
       throw new HttpException(
         error.message ?? 'Failed to summarize doc',
         error.status ?? HttpStatus.BAD_REQUEST,
+        { cause: error },
       );
     }
+  }
+
+  /**
+   * The document's chapter-level topics. A long document is read section by section and the
+   * topics of all sections combined into one list.
+   */
+  private async genericTopicsFor(pages: string[]): Promise<Topic[]> {
+    const topicsIn = async (prompt: string) => {
+      const response = await this.claudeConn.generateObject({
+        prompt,
+        schemaName: 'Topics',
+        schema: TopicsSchema,
+        schemaDescription: 'Topics for study material',
+      });
+      return (response.object.topics ?? []) as Topic[];
+    };
+
+    const sections = splitIntoSections(pages);
+    if (sections.length === 1) {
+      return topicsIn(generateGenericTopicsPrompt(sections[0].text));
+    }
+
+    const lists = await mapWithLimit(sections, SECTIONS_AT_ONCE, (s) =>
+      topicsIn(generateGenericTopicsPrompt(s.text)),
+    );
+    try {
+      const merged = await topicsIn(mergeSectionTopicsPrompt(sections, lists));
+      if (merged.length) return merged;
+    } catch (error) {
+      console.log(
+        'Upload: could not combine the topics of each section; keeping them as they are',
+        error?.message,
+      );
+    }
+    return dedupeTopics(lists.flat());
   }
 
   private async generateDocumentTopicV3(
@@ -282,62 +364,37 @@ export class DocumentUploadService {
     try {
       /**
        * generate generic topics
-       * batch pages
-       * tag each page within each batch with predefined topics
+       * tag each page with one of them, a few pages at a time
        */
 
-      const genericTopicsResponse = await this.claudeConn.generateObject({
-        prompt: generateGenericTopicsPrompt(documentByPages.join('\n')),
-        schemaName: 'Topics',
-        schema: TopicsSchema,
-        schemaDescription: 'Topics for study material',
-      });
-
-      const genericTopics = genericTopicsResponse.object.topics!;
+      const genericTopics = await this.genericTopicsFor(documentByPages);
+      const topicNames = genericTopics.map((t) => t.topic.toLowerCase());
       const totalPages = documentByPages.length;
-      const batchedPages = batchItems<string>(documentByPages);
-      let currentIndex = 0;
-      const taggedPages = await Promise.all(
-        batchedPages.map(async (batch) => {
-          const tagged: string[] = [];
-
-          for (const pageItem of batch) {
-            const previousPage =
-              currentIndex === 0
-                ? 'Unavailable as page is the first page'
-                : batch[currentIndex - 1];
-            const lastPageIndex = totalPages - 1;
-            const nextPage =
-              currentIndex === lastPageIndex
-                ? 'Unavailable as page is the last page'
-                : batch[currentIndex + 1];
-            if (pageItem.trim().length) {
-              const text = await this.claudeConn.generateText({
-                prompt: generateTopicCategorizationPrompt({
-                  genericTopics: genericTopics.map((t) =>
-                    t.topic.toLowerCase(),
-                  ),
-                  nextPageText: nextPage,
-                  pageNumber: currentIndex + 1,
-                  pageText: pageItem,
-                  previousPageText: previousPage,
-                  totalPages,
-                }),
-              });
-
-              tagged.push(text);
-            } else {
-              tagged.push('empty page');
-            }
-
-            currentIndex++;
-          }
-          return tagged;
-        }),
+      const flattenedTopicsArr = await mapWithLimit(
+        documentByPages,
+        PAGES_AT_ONCE,
+        async (pageItem, index) => {
+          if (!pageItem.trim().length) return 'empty page';
+          return this.claudeConn.generateText({
+            prompt: generateTopicCategorizationPrompt({
+              genericTopics: topicNames,
+              previousPageText:
+                index === 0
+                  ? 'Unavailable as page is the first page'
+                  : documentByPages[index - 1],
+              nextPageText:
+                index === totalPages - 1
+                  ? 'Unavailable as page is the last page'
+                  : documentByPages[index + 1],
+              pageNumber: index + 1,
+              pageText: pageItem,
+              totalPages,
+            }),
+          });
+        },
       );
 
       const topicsWithStartAndEndPage: TopicV2Model[] = [];
-      const flattenedTopicsArr = taggedPages.flat();
       flattenedTopicsArr.forEach((topic, index) => {
         const shortDescription =
           genericTopics.find(
@@ -373,6 +430,7 @@ export class DocumentUploadService {
       throw new HttpException(
         error.message ?? 'Failed to generate topics',
         error.status ?? HttpStatus.BAD_REQUEST,
+        { cause: error },
       );
     }
   }
