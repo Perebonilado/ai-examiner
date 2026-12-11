@@ -29,6 +29,7 @@ import { SimplifiedPageQueryService } from 'src/query/services/SimplifiedPageQue
 import { StoredFileQueryService } from 'src/query/services/StoredFileQueryService';
 import { EasyReadAllowanceService } from '../EasyReadAllowanceService';
 import { DocumentPdfService } from '../easy-read/DocumentPdfService';
+import { VoiceBalance, creditsFor, voiceShortfall } from './narrationVoice';
 import { cutPage } from './pagePdf';
 import { makeScene } from './sceneMaker';
 import {
@@ -40,6 +41,33 @@ import {
 } from './sceneContract';
 
 export const VISUALIZE_LIMIT_REACHED = 'VISUALIZE_LIMIT_REACHED';
+export const VISUALIZE_VOICE_UNAVAILABLE = 'VISUALIZE_VOICE_UNAVAILABLE';
+
+/**
+ * Turned away before anything is drawn: the voice account cannot pay for the narration, so the
+ * video would fail at its very end. The reason goes to the log for admins; the student is told
+ * plainly that videos cannot be made for now.
+ */
+export const voiceUnavailable = (
+  logger: Logger,
+  short: VoiceBalance & { needed: number },
+  what: string,
+) => {
+  logger.warn(
+    `Visualize turned away (${what}): the voice account has ${short.remaining} credits left and this needs up to ${short.needed}` +
+      (short.resetsOn ? `; it refills on ${short.resetsOn.slice(0, 10)}` : '') +
+      '. Add credits to the ElevenLabs account behind ELEVENLABS_API_KEY.',
+  );
+  return new HttpException(
+    {
+      statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+      code: VISUALIZE_VOICE_UNAVAILABLE,
+      message:
+        "Videos can't be made right now. Videos you've already made still play.",
+    },
+    HttpStatus.SERVICE_UNAVAILABLE,
+  );
+};
 /** A page still "making" after this long, with no work running here, was lost (e.g. a restart). */
 const STALE_MS = 6 * 60 * 1000;
 const SUMMARY_FIELDS = [
@@ -196,6 +224,15 @@ export class VisualizeService {
       row &&
       (lost || (retry && row.status !== 'ready' && row.status !== 'making'));
     if (row && !again) return this.summary(row);
+
+    // Before anything is drawn: a narration the voice account cannot pay for fails at the very end.
+    const short = await voiceShortfall(creditsFor(1));
+    if (short)
+      throw voiceUnavailable(
+        this.logger,
+        short,
+        `document ${document.id} page ${page}`,
+      );
 
     // A new visual counts against the month; replaying or re-making a failed one does not.
     if (!row) {
