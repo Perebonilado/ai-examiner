@@ -25,9 +25,14 @@ import {
   MAX_CHAPTER_PAGES,
   scenePoints,
 } from './chapterPlan';
+import { creditsFor, voiceShortfall } from './narrationVoice';
 import { SCENE_VERSION, SceneDocument } from './sceneContract';
 import { CoveredPoint } from './sceneMaker';
-import { VISUALIZE_LIMIT_REACHED, VisualizeService } from './VisualizeService';
+import {
+  VISUALIZE_LIMIT_REACHED,
+  VisualizeService,
+  voiceUnavailable,
+} from './VisualizeService';
 
 export const CHAPTER_TOO_LONG = 'CHAPTER_TOO_LONG';
 /** Scenes made at the same time. */
@@ -136,7 +141,12 @@ export class VisualChapterService {
     userId: string,
     topicId: string,
     retry = false,
-    options: { after?: Promise<unknown>; skipAllowance?: boolean } = {},
+    options: {
+      after?: Promise<unknown>;
+      skipAllowance?: boolean;
+      /** The whole document's voice was checked already. */
+      skipVoiceCheck?: boolean;
+    } = {},
   ): Promise<ChapterSummary> {
     const topic = await this.findTopic(document.id, topicId);
     const where = {
@@ -168,6 +178,16 @@ export class VisualChapterService {
         },
         HttpStatus.BAD_REQUEST,
       );
+    }
+    // Before anything is drawn: a chapter is normally one scene, so one narration, per page.
+    if (!options.skipVoiceCheck) {
+      const short = await voiceShortfall(creditsFor(pageCount));
+      if (short)
+        throw voiceUnavailable(
+          this.logger,
+          short,
+          `document ${document.id} chapter ${topic.id}`,
+        );
     }
     // A new chapter counts as its pages against the month; making a failed one again does not.
     if (!row && !options.skipAllowance) {
@@ -293,6 +313,20 @@ export class VisualChapterService {
         );
       }
     }
+    // The voice for every chapter still to make, checked once before any is started.
+    const pagesToVoice = todo.reduce(
+      (sum, chapter) => sum + chapter.pageCount,
+      0,
+    );
+    if (pagesToVoice > 0) {
+      const short = await voiceShortfall(creditsFor(pagesToVoice));
+      if (short)
+        throw voiceUnavailable(
+          this.logger,
+          short,
+          `document ${document.id}, ${todo.length} chapters`,
+        );
+    }
     // Start behind anything already being made for this document.
     let tail: Promise<unknown> = Promise.all(
       chapters
@@ -306,7 +340,7 @@ export class VisualChapterService {
         userId,
         chapter.topicId,
         chapter.status === 'failed',
-        { after: tail, skipAllowance: true },
+        { after: tail, skipAllowance: true, skipVoiceCheck: true },
       );
       tail = this.jobs.get(`${document.id}#${chapter.topicId}`) ?? tail;
     }
